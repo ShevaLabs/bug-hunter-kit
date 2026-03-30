@@ -1,0 +1,630 @@
+{
+  "info": {
+    "name": "API Testing Template - SaaS Platform",
+    "description": "Production-ready Postman collection structure with authentication, CRUD operations, and negative testing scenarios. Copy this template for each microservice.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "version": "1.0.0"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "https://api.example.com/v1",
+      "type": "string",
+      "description": "API base URL"
+    },
+    {
+      "key": "authToken",
+      "value": "",
+      "type": "string",
+      "description": "Bearer token (set in pre-request script or manually)"
+    },
+    {
+      "key": "tenantId",
+      "value": "tenant_123",
+      "type": "string",
+      "description": "Multi-tenant identifier"
+    }
+  ],
+  "event": [
+    {
+      "listen": "prerequest",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "// Set common headers for all requests",
+          "pm.request.headers.add({",
+          "  key: 'X-Tenant-ID',",
+          "  value: pm.collectionVariables.get('tenantId')",
+          "});",
+          "",
+          "// Refresh token if expired (implement your auth logic)",
+          "const token = pm.collectionVariables.get('authToken');",
+          "if (!token) {",
+          "  console.log('Warning: No auth token set');",
+          "}"
+        ]
+      }
+    },
+    {
+      "listen": "test",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "// Common assertions for all responses",
+          "pm.test('Status code is valid', function () {",
+          "  pm.expect(pm.response.code).to.be.oneOf([200, 201, 204, 400, 401, 403, 404, 422]);",
+          "});",
+          "",
+          "pm.test('Response time is acceptable (< 500ms)', function () {",
+          "  pm.expect(pm.response.responseTime).to.be.below(500);",
+          "});",
+          "",
+          "pm.test('Content-Type is JSON (when applicable)', function () {",
+          "  if (pm.response.code !== 204) {",
+          "    pm.expect(pm.response.headers.get('Content-Type')).to.include('application/json');",
+          "  }",
+          "});"
+        ]
+      }
+    }
+  ],
+  "item": [
+    {
+      "name": "Authentication",
+      "description": "Login and token management",
+      "item": [
+        {
+          "name": "Login - Valid Credentials",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/login",
+              "host": ["{{baseUrl}}"],
+              "path": ["auth", "login"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"admin@example.com\",\n  \"password\": \"SecurePass123!\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "pm.test('Response has access token', function () {",
+                  "  const jsonData = pm.response.json();",
+                  "  pm.expect(jsonData).to.have.property('accessToken');",
+                  "  pm.expect(jsonData).to.have.property('refreshToken');",
+                  "  pm.expect(jsonData).to.have.property('expiresIn');",
+                  "  ",
+                  "  // Store token for subsequent requests",
+                  "  pm.collectionVariables.set('authToken', jsonData.accessToken);",
+                  "});",
+                  "",
+                  "pm.test('Token expires in reasonable time', function () {",
+                  "  const jsonData = pm.response.json();",
+                  "  pm.expect(jsonData.expiresIn).to.be.within(300, 3600);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Login - Invalid Credentials",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/login",
+              "host": ["{{baseUrl}}"],
+              "path": ["auth", "login"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"admin@example.com\",\n  \"password\": \"WrongPassword\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status code is 401', function () {",
+                  "  pm.response.to.have.status(401);",
+                  "});",
+                  "",
+                  "pm.test('Error message is generic (no user enumeration)', function () {",
+                  "  const jsonData = pm.response.json();",
+                  "  pm.expect(jsonData.message).to.include('Invalid credentials');",
+                  "  pm.expect(jsonData).to.not.have.property('userExists');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Users",
+      "description": "User CRUD operations with RBAC validation",
+      "item": [
+        {
+          "name": "Create User - Success",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{authToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/users",
+              "host": ["{{baseUrl}}"],
+              "path": ["users"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"newuser@example.com\",\n  \"firstName\": \"John\",\n  \"lastName\": \"Doe\",\n  \"role\": \"user\",\n  \"department\": \"Engineering\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status code is 201', function () {",
+                  "  pm.response.to.have.status(201);",
+                  "});",
+                  "",
+                  "pm.test('Response contains user ID', function () {",
+                  "  const jsonData = pm.response.json();",
+                  "  pm.expect(jsonData).to.have.property('id');",
+                  "  pm.expect(jsonData.id).to.match(/^usr_[a-z0-9]+$/);",
+                  "  ",
+                  "  // Store for subsequent tests",
+                  "  pm.collectionVariables.set('userId', jsonData.id);",
+                  "});",
+                  "",
+                  "pm.test('Created user matches request data', function () {",
+                  "  const jsonData = pm.response.json();",
+                  "  pm.expect(jsonData.email).to.eql('newuser@example.com');",
+                  "  pm.expect(jsonData.firstName).to.eql('John');",
+                  "  pm.expect(jsonData.status).to.eql('active');",
+                  "});",
+                  "",
+                  "pm.test('Timestamps are present', function () {",
+                  "  const jsonData = pm.response.json();",
+                  "  pm.expect(jsonData).to.have.property('createdAt');",
+                  "  pm.expect(jsonData).to.have.property('updatedAt');",
+                  "  pm.expect(new Date(jsonData.createdAt)).to.be.a('date');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get User - Success",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{authToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/users/{{userId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["users", "{{userId}}"]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "pm.test('User data is complete', function () {",
+                  "  const jsonData = pm.response.json();",
+                  "  pm.expect(jsonData).to.have.all.keys('id', 'email', 'firstName', 'lastName', 'role', 'status', 'createdAt', 'updatedAt');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get User - Not Found",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{authToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/users/usr_nonexistent123",
+              "host": ["{{baseUrl}}"],
+              "path": ["users", "usr_nonexistent123"]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status code is 404', function () {",
+                  "  pm.response.to.have.status(404);",
+                  "});",
+                  "",
+                  "pm.test('Error details provided', function () {",
+                  "  const jsonData = pm.response.json();",
+                  "  pm.expect(jsonData).to.have.property('error');",
+                  "  pm.expect(jsonData.error).to.include('User not found');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Update User - Partial",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{authToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/users/{{userId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["users", "{{userId}}"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"department\": \"Product\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "pm.test('Only specified field updated', function () {",
+                  "  const jsonData = pm.response.json();",
+                  "  pm.expect(jsonData.department).to.eql('Product');",
+                  "  pm.expect(jsonData.firstName).to.eql('John'); // Unchanged",
+                  "});",
+                  "",
+                  "pm.test('UpdatedAt timestamp changed', function () {",
+                  "  const jsonData = pm.response.json();",
+                  "  const updatedAt = new Date(jsonData.updatedAt);",
+                  "  const createdAt = new Date(jsonData.createdAt);",
+                  "  pm.expect(updatedAt).to.be.above(createdAt);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Delete User - Success",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{authToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/users/{{userId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["users", "{{userId}}"]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status code is 204', function () {",
+                  "  pm.response.to.have.status(204);",
+                  "});",
+                  "",
+                  "pm.test('Response body is empty', function () {",
+                  "  pm.expect(pm.response.text()).to.be.empty;",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Create User - Validation Errors",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{authToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/users",
+              "host": ["{{baseUrl}}"],
+              "path": ["users"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"invalid-email\",\n  \"firstName\": \"\",\n  \"role\": \"superadmin\" // Invalid role\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status code is 422', function () {",
+                  "  pm.response.to.have.status(422);",
+                  "});",
+                  "",
+                  "pm.test('Validation errors detailed', function () {",
+                  "  const jsonData = pm.response.json();",
+                  "  pm.expect(jsonData).to.have.property('errors');",
+                  "  pm.expect(jsonData.errors).to.be.an('array');",
+                  "  ",
+                  "  const emailError = jsonData.errors.find(e => e.field === 'email');",
+                  "  pm.expect(emailError).to.exist;",
+                  "  pm.expect(emailError.message).to.include('valid email');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "List & Pagination",
+      "description": "Collection endpoints with filtering and pagination",
+      "item": [
+        {
+          "name": "List Users - Default Pagination",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{authToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/users",
+              "host": ["{{baseUrl}}"],
+              "path": ["users"]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "pm.test('Response is paginated list', function () {",
+                  "  const jsonData = pm.response.json();",
+                  "  pm.expect(jsonData).to.have.property('data');",
+                  "  pm.expect(jsonData).to.have.property('pagination');",
+                  "  pm.expect(jsonData.data).to.be.an('array');",
+                  "});",
+                  "",
+                  "pm.test('Default limit applied', function () {",
+                  "  const jsonData = pm.response.json();",
+                  "  pm.expect(jsonData.data.length).to.be.at.most(20);",
+                  "  pm.expect(jsonData.pagination.limit).to.eql(20);",
+                  "});",
+                  "",
+                  "pm.test('Pagination metadata present', function () {",
+                  "  const pagination = pm.response.json().pagination;",
+                  "  pm.expect(pagination).to.have.property('total');",
+                  "  pm.expect(pagination).to.have.property('offset');",
+                  "  pm.expect(pagination).to.have.property('hasMore');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "List Users - Filtered by Role",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{authToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/users?role=admin&limit=10",
+              "host": ["{{baseUrl}}"],
+              "path": ["users"],
+              "query": [
+                {
+                  "key": "role",
+                  "value": "admin"
+                },
+                {
+                  "key": "limit",
+                  "value": "10"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Filter applied correctly', function () {",
+                  "  const jsonData = pm.response.json();",
+                  "  const allAdmin = jsonData.data.every(u => u.role === 'admin');",
+                  "  pm.expect(allAdmin).to.be.true;",
+                  "});",
+                  "",
+                  "pm.test('Custom limit respected', function () {",
+                  "  const jsonData = pm.response.json();",
+                  "  pm.expect(jsonData.data.length).to.be.at.most(10);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Error Scenarios",
+      "description": "Edge cases and error handling",
+      "item": [
+        {
+          "name": "Unauthorized - No Token",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/users",
+              "host": ["{{baseUrl}}"],
+              "path": ["users"]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status code is 401', function () {",
+                  "  pm.response.to.have.status(401);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Forbidden - Insufficient Permissions",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{userToken}}" // Regular user token
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/users/admin-user-id",
+              "host": ["{{baseUrl}}"],
+              "path": ["users", "admin-user-id"]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status code is 403', function () {",
+                  "  pm.response.to.have.status(403);",
+                  "});",
+                  "",
+                  "pm.test('Error indicates permission issue', function () {",
+                  "  const jsonData = pm.response.json();",
+                  "  pm.expect(jsonData.error).to.include('permission');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Rate Limiting",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{authToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/users",
+              "host": ["{{baseUrl}}"],
+              "path": ["users"]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Rate limit headers present', function () {",
+                  "  const headers = pm.response.headers;",
+                  "  const limit = headers.get('X-RateLimit-Limit');",
+                  "  const remaining = headers.get('X-RateLimit-Remaining');",
+                  "  ",
+                  "  pm.expect(limit).to.exist;",
+                  "  pm.expect(remaining).to.exist;",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
